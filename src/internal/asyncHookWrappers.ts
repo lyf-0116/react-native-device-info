@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { NativeEventEmitter, NativeModules } from 'react-native';
 import type { AsyncHookResult } from './types';
 
@@ -12,21 +12,70 @@ export function useOnMount<T>(asyncGetter: () => Promise<T>, initialResult: T): 
     loading: true,
     result: initialResult,
   });
+  const asyncGetterRef = useRef(asyncGetter);
+  asyncGetterRef.current = asyncGetter;
 
   useEffect(() => {
+    let active = true;
     // async function cuz react complains if useEffect's effect param is an async function
     const getAsync = async () => {
-      const result = await asyncGetter();
-      setResponse({ loading: false, result });
+      const result = await asyncGetterRef.current();
+      if (active) {
+        setResponse({ loading: false, result });
+      }
     };
 
     getAsync();
-  }, [asyncGetter]);
+    return () => {
+      active = false;
+    };
+  }, []);
 
   return response;
 }
 
 export const deviceInfoEmitter = new NativeEventEmitter(NativeModules.RNDeviceInfo);
+
+export type EventValueMerger<T> = (current: T, event: unknown) => T;
+
+export interface UseOnEventOptions<T> {
+  mergeEvent?: boolean | EventValueMerger<T>;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+export function mergeEventPatch<T>(current: T, patch: unknown): T {
+  if (!isRecord(patch)) {
+    return current;
+  }
+
+  const nextValue = { ...(current as Record<string, unknown>) };
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === null || value === undefined) {
+      delete nextValue[key];
+    } else {
+      nextValue[key] = value;
+    }
+  }
+
+  return (nextValue as unknown) as T;
+}
+
+function mergeEventValue<T>(
+  current: T,
+  event: unknown,
+  merger: UseOnEventOptions<T>['mergeEvent']
+): T {
+  if (merger === true) {
+    return mergeEventPatch(current, event);
+  }
+  if (typeof merger === 'function') {
+    return merger(current, event);
+  }
+  return event as T;
+}
 
 /**
  * simple hook wrapper for handling events
@@ -37,23 +86,74 @@ export const deviceInfoEmitter = new NativeEventEmitter(NativeModules.RNDeviceIn
 export function useOnEvent<T>(
   eventName: string,
   initialValueAsyncGetter: () => Promise<T>,
-  defaultValue: T
+  defaultValue: T,
+  options: UseOnEventOptions<T> = {}
 ): AsyncHookResult<T> {
-  const { loading, result: initialResult } = useOnMount(initialValueAsyncGetter, defaultValue);
-  const [result, setResult] = useState<T>(defaultValue);
+  const [response, setResponse] = useState<AsyncHookResult<T>>({
+    loading: true,
+    result: defaultValue,
+  });
+  const resultRef = useRef<T>(defaultValue);
+  const loadingRef = useRef(true);
+  const getterRef = useRef<() => Promise<T>>(initialValueAsyncGetter);
+  const mergeEventRef = useRef(options.mergeEvent);
+  const eventPatchesRef = useRef<unknown[]>([]);
+  const hasEventRef = useRef(false);
 
-  // sets the result to what the intial value is on mount
-  useEffect(() => {
-    setResult(initialResult);
-  }, [initialResult]);
+  getterRef.current = initialValueAsyncGetter;
+  mergeEventRef.current = options.mergeEvent;
 
-  // - set up the event listener to set the result
-  // - set up the clean up function to remove subscription on unmount
   useEffect(() => {
-    const subscription = deviceInfoEmitter.addListener(eventName, setResult);
-    return () => subscription.remove();
+    let active = true;
+    eventPatchesRef.current = [];
+    hasEventRef.current = false;
+
+    const handleEvent = (event: unknown) => {
+      if (!active) {
+        return;
+      }
+
+      hasEventRef.current = true;
+      eventPatchesRef.current.push(event);
+      resultRef.current = mergeEventValue(resultRef.current, event, mergeEventRef.current);
+      setResponse({ loading: loadingRef.current, result: resultRef.current });
+    };
+
+    const subscription = deviceInfoEmitter.addListener(eventName, handleEvent);
+
+    const loadInitialValue = async () => {
+      const initialValue = await getterRef.current();
+      if (!active) {
+        return;
+      }
+
+      loadingRef.current = false;
+
+      if (!hasEventRef.current) {
+        resultRef.current = initialValue;
+        setResponse({ loading: false, result: initialValue });
+        return;
+      }
+
+      const merger = mergeEventRef.current;
+      if (merger) {
+        let reconciledValue: T = initialValue;
+        for (const event of eventPatchesRef.current) {
+          reconciledValue = mergeEventValue(reconciledValue, event, merger);
+        }
+        resultRef.current = reconciledValue;
+      }
+
+      setResponse({ loading: false, result: resultRef.current });
+    };
+
+    loadInitialValue();
+
+    return () => {
+      active = false;
+      subscription.remove();
+    };
   }, [eventName]);
 
-  // loading will only be true while getting the inital value. After that, it will always be false, but a new result may occur
-  return useMemo(() => ({ loading, result }), [loading, result]);
+  return response;
 }

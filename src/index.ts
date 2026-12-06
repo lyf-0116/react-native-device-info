@@ -2533,27 +2533,12 @@ export function useBatteryLevelIsLow(): number | null {
  * ```
  */
 export function usePowerState(): Partial<PowerState> {
-  const [powerState, setPowerState] = useState<Partial<PowerState>>({});
-
-  useEffect(() => {
-    const setInitialValue = async () => {
-      const initialValue: Partial<PowerState> = await getPowerState();
-      setPowerState(initialValue);
-    };
-
-    const onChange = (state: PowerState) => {
-      setPowerState(state);
-    };
-
-    setInitialValue();
-
-    const subscription = deviceInfoEmitter.addListener(
-      'RNDeviceInfo_powerStateDidChange',
-      onChange
-    );
-
-    return () => subscription.remove();
-  }, []);
+  const { result: powerState } = useOnEvent<Partial<PowerState>>(
+    'RNDeviceInfo_powerStateDidChange',
+    getPowerState,
+    {},
+    { mergeEvent: true }
+  );
 
   return powerState;
 }
