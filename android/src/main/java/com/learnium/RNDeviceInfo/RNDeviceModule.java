@@ -458,9 +458,12 @@ public class RNDeviceModule extends ReactContextBaseJavaModule {
     return BigInteger.valueOf(blockCount).multiply(BigInteger.valueOf(blockSize));
   }
 
-  @ReactMethod(isBlockingSynchronousMethod = true)
-  public double getFreeDiskStorageSync() {
+  private double getFreeDiskStorageForType(@Nullable String storageType) {
     try {
+      if ("opportunistic".equals(storageType)) {
+        return getExternalFreeStorage();
+      }
+
       StatFs rootDir = new StatFs(Environment.getRootDirectory().getAbsolutePath());
       StatFs dataDir = new StatFs(Environment.getDataDirectory().getAbsolutePath());
 
@@ -473,13 +476,24 @@ public class RNDeviceModule extends ReactContextBaseJavaModule {
       long dataBlockSize = getBlockSize(dataDir, intApiDeprecated);
       double dataFree = BigInteger.valueOf(dataAvailableBlocks).multiply(BigInteger.valueOf(dataBlockSize)).doubleValue();
 
+      if ("important".equals(storageType)) {
+        return dataFree;
+      }
+
       return rootFree + dataFree;
     } catch (Exception e) {
       return -1;
     }
   }
+
+  @ReactMethod(isBlockingSynchronousMethod = true)
+  public double getFreeDiskStorageSync(@Nullable String storageType) {
+    return getFreeDiskStorageForType(storageType);
+  }
   @ReactMethod
-  public void getFreeDiskStorage(Promise p) { p.resolve(getFreeDiskStorageSync()); }
+  public void getFreeDiskStorage(@Nullable String storageType, Promise p) {
+    p.resolve(getFreeDiskStorageForType(storageType));
+  }
 
   private long getTotalAvailableBlocks(StatFs dir, Boolean intApiDeprecated) {
     return (intApiDeprecated ? dir.getAvailableBlocksLong() : dir.getAvailableBlocks());
@@ -505,25 +519,29 @@ public class RNDeviceModule extends ReactContextBaseJavaModule {
   @ReactMethod(isBlockingSynchronousMethod = true)
   public double getFreeDiskStorageOldSync() {
     try {
-      StatFs external = new StatFs(Environment.getExternalStorageDirectory().getAbsolutePath());
-      long availableBlocks;
-      long blockSize;
-
-      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.JELLY_BEAN_MR2) {
-        availableBlocks = external.getAvailableBlocks();
-        blockSize = external.getBlockSize();
-      } else {
-        availableBlocks = external.getAvailableBlocksLong();
-        blockSize = external.getBlockSizeLong();
-      }
-
-      return BigInteger.valueOf(availableBlocks).multiply(BigInteger.valueOf(blockSize)).doubleValue();
+      return getExternalFreeStorage();
     } catch (Exception e) {
       return -1;
     }
   }
   @ReactMethod
   public void getFreeDiskStorageOld(Promise p) { p.resolve(getFreeDiskStorageOldSync()); }
+
+  private double getExternalFreeStorage() {
+    StatFs external = new StatFs(Environment.getExternalStorageDirectory().getAbsolutePath());
+    long availableBlocks;
+    long blockSize;
+
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.JELLY_BEAN_MR2) {
+      availableBlocks = external.getAvailableBlocks();
+      blockSize = external.getBlockSize();
+    } else {
+      availableBlocks = external.getAvailableBlocksLong();
+      blockSize = external.getBlockSizeLong();
+    }
+
+    return BigInteger.valueOf(availableBlocks).multiply(BigInteger.valueOf(blockSize)).doubleValue();
+  }
 
   @ReactMethod(isBlockingSynchronousMethod = true)
   public boolean isBatteryChargingSync(){

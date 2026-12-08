@@ -571,6 +571,11 @@ On **iOS**, this method accepts the following optional arguments:
 
 For more details, refer to [Apple Documentation on Checking Volume Storage Capacity](https://developer.apple.com/documentation/foundation/urlresourcekey/checking_volume_storage_capacity).
 
+On **Android**, the same optional arguments are accepted: `'total'` reports available blocks
+across the root and data file systems,
+`'important'` reports the data file system, and `'opportunistic'` reports the primary
+shared storage. When the native read fails, the value is `-1`.
+
 #### Examples
 
 ```js

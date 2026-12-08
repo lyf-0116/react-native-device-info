@@ -16,6 +16,18 @@ export function clearMemo() {
   memo = {};
 }
 
+export function getMemoValue<T>(key: string): T | undefined {
+  return memo[key];
+}
+
+export function setMemoValue<T>(key: string, value: T) {
+  memo[key] = value;
+}
+
+export function deleteMemoValue(key: string) {
+  delete memo[key];
+}
+
 /**
  * function returns the proper getter based current platform X supported platforms
  * @param supportedPlatforms array of supported platforms (OS)

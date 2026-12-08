@@ -586,10 +586,20 @@ RCT_EXPORT_METHOD(getTotalMemory:(RCTPromiseResolveBlock)resolve rejecter:(RCTPr
     uint64_t totalSpace = 0;
     NSDictionary *storage = [self getStorageDictionary];
 
-    if (storage) {
-        NSNumber *fileSystemSizeInBytes = [storage objectForKey: NSFileSystemSize];
-        totalSpace = [fileSystemSizeInBytes unsignedLongLongValue];
+    if (!storage) {
+        return -1;
     }
+
+    NSNumber *fileSystemSizeInBytes = [storage objectForKey: NSFileSystemSize];
+    if (!fileSystemSizeInBytes) {
+        return -1;
+    }
+
+    totalSpace = [fileSystemSizeInBytes unsignedLongLongValue];
+    if (totalSpace == 0) {
+        return -1;
+    }
+
     return (double) totalSpace;
 }
 
@@ -613,7 +623,7 @@ RCT_EXPORT_METHOD(getTotalDiskCapacity:(RCTPromiseResolveBlock)resolve rejecter:
 
         if (error) {
             NSLog(@"Error retrieving storage information: %@", error);
-            return 0;
+            return -1;
         }
 
         NSNumber *availableCapacity = [storageValues objectForKey:capacityKey];
@@ -627,7 +637,7 @@ RCT_EXPORT_METHOD(getTotalDiskCapacity:(RCTPromiseResolveBlock)resolve rejecter:
 
         if (error) {
             NSLog(@"Error retrieving fallback storage information: %@", error);
-            return 0;
+            return -1;
         }
 
         NSNumber *freeFileSystemSizeInBytes = [dictionary objectForKey:NSFileSystemFreeSize];
@@ -636,7 +646,7 @@ RCT_EXPORT_METHOD(getTotalDiskCapacity:(RCTPromiseResolveBlock)resolve rejecter:
         }
     }
 
-    return 0;
+    return -1;
 }
 
 - (NSString *)keyForStorageType:(NSString *)storageType {

@@ -4,6 +4,7 @@ import { useOnEvent, useOnMount } from './internal/asyncHookWrappers';
 import devicesWithDynamicIsland from './internal/devicesWithDynamicIsland';
 import devicesWithNotch from './internal/devicesWithNotch';
 import RNDeviceInfo from './internal/nativeInterface';
+import { createStorageGetters, createTotalGetters } from './internal/storage';
 import {
   getSupportedPlatformInfoAsync,
   getSupportedPlatformInfoFunctions,
@@ -1615,11 +1616,9 @@ export const getMaxMemory = getMaxMemoryInternal;
  */
 export const getMaxMemorySync = getMaxMemorySyncInternal;
 
-const [getTotalDiskCapacityInternal, getTotalDiskCapacitySyncInternal] = getSupportedPlatformInfoFunctions({
-  supportedPlatforms: ['android', 'ios', 'windows', 'web'],
-  getter: () => RNDeviceInfo.getTotalDiskCapacity(),
-  syncGetter: () => RNDeviceInfo.getTotalDiskCapacitySync(),
-  defaultValue: -1,
+const [getTotalDiskCapacityInternal, getTotalDiskCapacitySyncInternal] = createTotalGetters({
+  getTotal: () => RNDeviceInfo.getTotalDiskCapacity(),
+  getTotalSync: () => RNDeviceInfo.getTotalDiskCapacitySync(),
 });
 /**
  * Retrieves the total disk capacity information reported by the native platform.
@@ -1645,6 +1644,12 @@ export const getTotalDiskCapacity = getTotalDiskCapacityInternal;
  */
 export const getTotalDiskCapacitySync = getTotalDiskCapacitySyncInternal;
 
+const [getTotalDiskCapacityOldInternal, getTotalDiskCapacityOldSyncInternal] = createTotalGetters({
+  getTotal: () => RNDeviceInfo.getTotalDiskCapacityOld(),
+  getTotalSync: () => RNDeviceInfo.getTotalDiskCapacityOldSync(),
+  namespace: 'diskOld',
+});
+
 /**
  * Backwards-compatible wrapper for the legacy total disk capacity calculation on Android.
  *
@@ -1657,7 +1662,7 @@ export const getTotalDiskCapacitySync = getTotalDiskCapacitySyncInternal;
  */
 export async function getTotalDiskCapacityOld() {
   if (Platform.OS === 'android') {
-    return RNDeviceInfo.getTotalDiskCapacityOld();
+    return getTotalDiskCapacityOldInternal();
   }
   if (Platform.OS === 'ios' || Platform.OS === 'windows' || Platform.OS === 'web') {
     return getTotalDiskCapacity();
@@ -1676,7 +1681,7 @@ export async function getTotalDiskCapacityOld() {
  */
 export function getTotalDiskCapacityOldSync() {
   if (Platform.OS === 'android') {
-    return RNDeviceInfo.getTotalDiskCapacityOldSync();
+    return getTotalDiskCapacityOldSyncInternal();
   }
   if (Platform.OS === 'ios' || Platform.OS === 'windows' || Platform.OS === 'web') {
     return getTotalDiskCapacitySync();
@@ -1685,23 +1690,23 @@ export function getTotalDiskCapacityOldSync() {
   return -1;
 }
 
-const [getFreeDiskStorageInternal, getFreeDiskStorageSyncInternal] = getSupportedPlatformInfoFunctions({
-  supportedPlatforms: ['android', 'ios', 'windows', 'web'],
-  getter: (storageType: AvailableCapacityType = 'total') => {
-    if (Platform.OS === 'ios') {
+const [getFreeDiskStorageInternal, getFreeDiskStorageSyncInternal] = createStorageGetters({
+  getTotal: () => RNDeviceInfo.getTotalDiskCapacity(),
+  getTotalSync: () => RNDeviceInfo.getTotalDiskCapacitySync(),
+  getFree: (storageType: AvailableCapacityType = 'total') => {
+    if (Platform.OS === 'android' || Platform.OS === 'ios') {
       return RNDeviceInfo.getFreeDiskStorage(storageType);
     } else {
       return RNDeviceInfo.getFreeDiskStorage();
     }
   },
-  syncGetter: (storageType: AvailableCapacityType = 'total') => {
-    if (Platform.OS === 'ios') {
+  getFreeSync: (storageType: AvailableCapacityType = 'total') => {
+    if (Platform.OS === 'android' || Platform.OS === 'ios') {
       return RNDeviceInfo.getFreeDiskStorageSync(storageType);
     } else {
       return RNDeviceInfo.getFreeDiskStorageSync();
     }
   },
-  defaultValue: -1,
 });
 /**
  * Retrieves the free disk storage information reported by the native platform.
@@ -1727,6 +1732,14 @@ export const getFreeDiskStorage = getFreeDiskStorageInternal;
  */
 export const getFreeDiskStorageSync = getFreeDiskStorageSyncInternal;
 
+const [getFreeDiskStorageOldInternal, getFreeDiskStorageOldSyncInternal] = createStorageGetters({
+  getTotal: () => RNDeviceInfo.getTotalDiskCapacityOld(),
+  getTotalSync: () => RNDeviceInfo.getTotalDiskCapacityOldSync(),
+  getFree: () => RNDeviceInfo.getFreeDiskStorageOld(),
+  getFreeSync: () => RNDeviceInfo.getFreeDiskStorageOldSync(),
+  namespace: 'diskOld',
+});
+
 /**
  * Backwards-compatible wrapper for the legacy free disk storage calculation on Android.
  *
@@ -1739,7 +1752,7 @@ export const getFreeDiskStorageSync = getFreeDiskStorageSyncInternal;
  */
 export async function getFreeDiskStorageOld() {
   if (Platform.OS === 'android') {
-    return RNDeviceInfo.getFreeDiskStorageOld();
+    return getFreeDiskStorageOldInternal();
   }
   if (Platform.OS === 'ios' || Platform.OS === 'windows' || Platform.OS === 'web') {
     return getFreeDiskStorage();
@@ -1758,7 +1771,7 @@ export async function getFreeDiskStorageOld() {
  */
 export function getFreeDiskStorageOldSync() {
   if (Platform.OS === 'android') {
-    return RNDeviceInfo.getFreeDiskStorageOldSync();
+    return getFreeDiskStorageOldSyncInternal();
   }
   if (Platform.OS === 'ios' || Platform.OS === 'windows' || Platform.OS === 'web') {
     return getFreeDiskStorageSync();
